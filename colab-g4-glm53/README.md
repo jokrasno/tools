@@ -61,11 +61,11 @@ The A100 profile runs the `2.51 bpw` EXL3 quant at 131,072 context. It requests 
 
 The A100 session defaults to `glm53-a100`. Supply the same session and port to `tunnel.sh` and `stop.sh` if you override them.
 
-The A100 uses an INT8 attention cache with 20,480 tokens in VRAM and streams older cache entries from host RAM when needed. A CUDA kernel backport speeds up INT8 cache reads, and Maya batches draft verification. The host calibrates the split between CPU expert computation and PCIe transfers. The profile uses the same 2.51 bpw model and all of its experts. [Project Maya attention kernel change](https://github.com/mw00/project-maya/commit/0df10dde63168adea2a004fbdc984222a311f059)
+The A100 uses an INT8 attention cache with 20,480 tokens in VRAM and streams older entries from host RAM when needed. Maya batches draft verification and calibrates the split between CPU expert computation and PCIe transfers. The launcher pins the 2.51 bpw model, DFlash2 drafter, and Maya source revisions. [Project Maya INT8 cache change](https://github.com/mw00/project-maya/commit/0df10dde63168adea2a004fbdc984222a311f059)
 
-Measured on one Colab A100-SXM4-80GB High-RAM runtime with 12 vCPUs and 131,072 context.
+The initial A100 profile was measured on one Colab A100-SXM4-80GB High-RAM runtime with 12 vCPUs and 131,072 context.
 
-| Workload | Before tuning | A100 profile |
+| Workload | Before tuning | Initial A100 profile |
 | --- | ---: | ---: |
 | Short chat replies, mean of 12 requests | 30.2 tok/s | **35.6 tok/s (+18%)** |
 | Decode at 12K context, median of two requests | 34.1 tok/s | **41.4 tok/s (+21%)** |
@@ -73,7 +73,20 @@ Measured on one Colab A100-SXM4-80GB High-RAM runtime with 12 vCPUs and 131,072 
 
 The before runs used Maya v1.1.74 with FP16 attention cache and DFlash2. The short test covers six prompts with 192 generated tokens each and thinking disabled. The 12K test uses 160 generated tokens for decode and one for prefill. Longer chats may spend more time transferring cache entries from RAM. [Project Maya HTTP benchmark](https://github.com/mw00/project-maya/blob/v1.1.74/tools/strata/bench_http.py)
 
-Run the single-request chat benchmark after the tunnel is ready.
+#### 124K context benchmark
+
+The tuned A100 launcher uses the `rl2b4` attention scoring kernel during DFlash2 verification. The isolated scoring step took **61.2 µs**, down from 151.4 µs, with identical scores and selected positions on the tested inputs. [Project Maya DFlash2 scoring change](https://github.com/mw00/project-maya/commit/51a70bd29add3528ca56b4776aa7a9f6e455799c)
+
+| Metric | Original scoring | `rl2b4` first run | `rl2b4` repeat |
+| --- | ---: | ---: | ---: |
+| Decode reported by Maya | 28.35 tok/s | 29.45 tok/s | 29.10 tok/s |
+| Decode streamed to the client | 28.19 tok/s | 29.33 tok/s | 28.22 tok/s |
+| Time to first token after reusing the document | 2.89 s | 2.82 s | 2.61 s |
+| Peak GPU memory | 79.72 GiB | 79.72 GiB | 79.72 GiB |
+
+Each run used the same clean CUDA executable and six 192-token replies over the same 124K-token document. The original and repeated runs produced identical replies across all six requests. The new build also passed chat, reasoning, a tool round trip, Claude Code and three retrieval checks up to 126,967 prompt tokens. It streamed at 39.37 tok/s in a separate 30-second short-chat test. The clean build used an existing Colab VM and its cached, pinned model pack. [Full benchmark results and launch configuration](bench-a100-attention.json)
+
+Run the short-chat benchmark after the tunnel is ready.
 
 ```bash
 python3 bench-a100.py --url http://127.0.0.1:18100

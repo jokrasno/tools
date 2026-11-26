@@ -1,0 +1,623 @@
+{
+  "date": "2026-11-26",
+  "hardware": {
+    "gpu": "Colab NVIDIA A100-SXM4-80GB High-RAM",
+    "vcpus": 12,
+    "device_copy_gb_per_s": 1741,
+    "pinned_host_to_device_gb_per_s": 12.33
+  },
+  "model": {
+    "repository": "MikeRoz/GLM-5.3-Flash-Uncensored-2.51bpw-h6-exl3",
+    "revision": "d6eb7f518c1a183f09bc677c1864b5a888625e27"
+  },
+  "drafter": {
+    "repository": "Anbeeld/GLM-5.3-Flash-DFlash2-GGUF",
+    "quant": "Q4_K_M",
+    "revision": "f3569acb7f9cee95e66d24442d75536eb00ab842"
+  },
+  "benchmark_skill": "sybil-solutions/inference-optimisation-skill@fda968e7fc1996aa23c67139c755fe541c9d4be0",
+  "tested_recipe_commit": "35a5c5379761697c18ec07b80f61021f4e2b4c98",
+  "clean_build": {
+    "maya_commit": "e8d4f297f434091082e4d297ea78dea0c7be3f57",
+    "llama_cpp_commit": "3cf03257f219afbe7334045ff7c6a06ac68c627d",
+    "patched_files": [
+      "docs/SETTINGS.md",
+      "src/core/glm_window.cu",
+      "src/kernels/cuda/glm_fast.cu"
+    ],
+    "binary_sha256": "be74ef03a4d83f86fac171ba710c0ba9d069d39e5dbe7a7c2c1550805a1628ba",
+    "launch_json_sha256": "f385179908bf91ff4b2d3c1d5e7dd6cf9005642cb203a11243555c57f59ab161",
+    "build_command_sha256": "34aeef20ebe0c5f3f4aa48df263782a78cdc7c40fdc5dab30c226a4fb327b871",
+    "python_version": "3.13.16",
+    "cxx_version": "13.3.0",
+    "nvcc_version": "Cuda compilation tools, release 13.0, V13.0.88",
+    "driver_version": "580.82.07",
+    "python_packages": {
+      "huggingface-hub": "1.33.0",
+      "jinja2": "3.1.6",
+      "regex": "2025.11.3",
+      "pyyaml": "6.0.3",
+      "tqdm": "4.67.3",
+      "requests": "2.32.4",
+      "pillow": "11.3.0",
+      "psutil": "5.9.5",
+      "jsonschema": "4.26.0"
+    }
+  },
+  "kernel_backports": [
+    "0df10dde63168adea2a004fbdc984222a311f059",
+    "51a70bd29add3528ca56b4776aa7a9f6e455799c"
+  ],
+  "build_scope": "Fresh engine checkout and sm_80 build, Colab stock image, cached pinned weight pack.",
+  "rl2b4_launch": {
+    "exe": "/content/project-maya-a100-v1.1.74-51a70bd/build/maya",
+    "pack": "/content/models/MikeRoz-2.51bpw-uncensored/pack",
+    "tokenizer": "/content/models/MikeRoz-2.51bpw-uncensored/pack/tokenizer",
+    "model": "glm-5.3-flash-uncensored-2.51bpw",
+    "model_name": "glm-5.3-flash-uncensored-2.51bpw",
+    "host": "127.0.0.1",
+    "port": 8090,
+    "max_context": 131072,
+    "args": [
+      "--glm-pack",
+      "/content/models/MikeRoz-2.51bpw-uncensored/pack",
+      "--max-context",
+      "131072",
+      "--vram-reserve-mib",
+      "200",
+      "--glm-ram-resident",
+      "--dflash",
+      "/content/models/dflash2/GLM-5.3-Flash-DFlash2-Q4_K_M.gguf",
+      "--spec-min-p",
+      "0.95",
+      "--kv",
+      "int8",
+      "--kv-streaming",
+      "on",
+      "--kv-resident",
+      "20480"
+    ],
+    "env": {
+      "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+      "CUDA_VISIBLE_DEVICES": "0",
+      "MAYA_GLM_NGRAM_DRAFT": "1",
+      "MAYA_GLM_DSA_GRAPHS": "1",
+      "MAYA_GLM_DSA_SCORE2": "rl2b4",
+      "MAYA_GLM_WIN_WAIT_ROWS": "1",
+      "MAYA_GLM_MV_EXACT_COLS": "1",
+      "MAYA_GLM_WIN_HC_ROWS": "1",
+      "MAYA_GLM_WIN_STAGGER": "0"
+    }
+  },
+  "selected_default": "rl2b4",
+  "attention_score_kernel": {
+    "method": "Median CUDA event time, 32 heads × 128 dimensions, four positions per pool. The synthetic input score and selected-index digest matched.",
+    "original": {
+      "time_us": {
+        "28672": 45.912,
+        "65536": 83.928,
+        "126976": 151.432
+      },
+      "parity_sha256": "8581771e394715c0a1f5debb9d65e7958557270e185d27256536c642199f2ca0"
+    },
+    "rl2b4": {
+      "time_us": {
+        "28672": 21.784,
+        "65536": 36.352,
+        "126976": 61.184
+      },
+      "parity_sha256": "8581771e394715c0a1f5debb9d65e7958557270e185d27256536c642199f2ca0"
+    }
+  },
+  "generation": {
+    "method": "Six serialized HTTP streams per run, greedy with thinking disabled and a 192-token reply limit. All requests use the same Project Maya reference document, and replies 2–6 reuse its prefix. Client decode rate excludes the first token and its latency. The engine reports its own decode rate as generated tokens divided by decode time. The clean runs use the same executable.",
+    "runs": [
+      {
+        "name": "window-dsa-control-before",
+        "client_decode_tokens_per_second_median": 30.392,
+        "engine_decode_tokens_per_second_median": 30.6,
+        "edited_first_token_seconds_median": 2.722,
+        "peak_gpu_gib": 79.72,
+        "requests": [
+          {
+            "decode": 30.297744660961882,
+            "decode_tok_s": 30.4,
+            "ttft": 65.15239960001782,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 0,
+            "drafts_offered": 123,
+            "drafts_accepted": 119,
+            "hit_rate": 0.944
+          },
+          {
+            "decode": 31.300119624676388,
+            "decode_tok_s": 31.5,
+            "ttft": 2.7223686000797898,
+            "prompt_tokens": 126905,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 80,
+            "drafts_accepted": 74,
+            "hit_rate": 0.966
+          },
+          {
+            "decode": 29.68427494332772,
+            "decode_tok_s": 29.9,
+            "ttft": 2.6262658999767154,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 59,
+            "drafts_accepted": 52,
+            "hit_rate": 0.968
+          },
+          {
+            "decode": 33.1725783246852,
+            "decode_tok_s": 33.4,
+            "ttft": 2.9221114001702517,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 82,
+            "drafts_accepted": 76,
+            "hit_rate": 0.97
+          },
+          {
+            "decode": 30.486865181252295,
+            "decode_tok_s": 30.8,
+            "ttft": 2.7640867000445724,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 124,
+            "drafts_accepted": 111,
+            "hit_rate": 0.952
+          },
+          {
+            "decode": 28.734024032963706,
+            "decode_tok_s": 28.9,
+            "ttft": 2.641303400043398,
+            "prompt_tokens": 126904,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 58,
+            "drafts_accepted": 51,
+            "hit_rate": 0.963
+          }
+        ]
+      },
+      {
+        "name": "window-dsa-rl2b4",
+        "client_decode_tokens_per_second_median": 30.862,
+        "engine_decode_tokens_per_second_median": 31.05,
+        "edited_first_token_seconds_median": 2.194,
+        "peak_gpu_gib": 79.72,
+        "requests": [
+          {
+            "decode": 30.354720013773868,
+            "decode_tok_s": 30.6,
+            "ttft": 65.89022629987448,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 0,
+            "drafts_offered": 135,
+            "drafts_accepted": 128,
+            "hit_rate": 0.904,
+            "output_sha256": "d413aed43878c015336deaa621d498e494a630daaa2b6a2e6e232e63fe8557ec"
+          },
+          {
+            "decode": 31.368879431507935,
+            "decode_tok_s": 31.5,
+            "ttft": 2.171806500060484,
+            "prompt_tokens": 126905,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 87,
+            "drafts_accepted": 82,
+            "hit_rate": 0.934,
+            "output_sha256": "2b0aa6e2be7dfdba36d640c554ec571e09f5acbfb2257db2be533982268e40b6"
+          },
+          {
+            "decode": 27.191142714267,
+            "decode_tok_s": 27.4,
+            "ttft": 2.194032199913636,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 70,
+            "drafts_accepted": 62,
+            "hit_rate": 0.935,
+            "output_sha256": "be1271b1a492f1618b7bc16f7296582206d9a8fbdab0f6cbd8eba322b5354acc"
+          },
+          {
+            "decode": 32.8230500432904,
+            "decode_tok_s": 33.0,
+            "ttft": 2.1485856999643147,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 74,
+            "drafts_accepted": 73,
+            "hit_rate": 0.95,
+            "output_sha256": "37825487b68e4e95ee761138c9af2cde524faa7f75777f6afc1279ede235fc5f"
+          },
+          {
+            "decode": 32.869042900552344,
+            "decode_tok_s": 33.1,
+            "ttft": 2.3412140998989344,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 121,
+            "drafts_accepted": 110,
+            "hit_rate": 0.957,
+            "output_sha256": "796d9163e587d4dc44e4e3aea7251605135db044ba18772917a7181a37678882"
+          },
+          {
+            "decode": 29.79728346381357,
+            "decode_tok_s": 30.0,
+            "ttft": 2.9057199999224395,
+            "prompt_tokens": 126904,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 73,
+            "drafts_accepted": 66,
+            "hit_rate": 0.962,
+            "output_sha256": "5b5f7841dbfb95b373edf71a3ef6cb4271adea452330eb6576ec9fe4d01280d0"
+          }
+        ]
+      },
+      {
+        "name": "window-dsa-control-after",
+        "client_decode_tokens_per_second_median": 29.602,
+        "engine_decode_tokens_per_second_median": 29.85,
+        "edited_first_token_seconds_median": 2.358,
+        "peak_gpu_gib": 79.72,
+        "requests": [
+          {
+            "decode": 27.45155659068673,
+            "decode_tok_s": 27.6,
+            "ttft": 65.96330599999055,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 0,
+            "drafts_offered": 135,
+            "drafts_accepted": 128,
+            "hit_rate": 0.904,
+            "output_sha256": "d413aed43878c015336deaa621d498e494a630daaa2b6a2e6e232e63fe8557ec"
+          },
+          {
+            "decode": 30.19794308987059,
+            "decode_tok_s": 30.5,
+            "ttft": 2.171887599863112,
+            "prompt_tokens": 126905,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 87,
+            "drafts_accepted": 82,
+            "hit_rate": 0.934,
+            "output_sha256": "2b0aa6e2be7dfdba36d640c554ec571e09f5acbfb2257db2be533982268e40b6"
+          },
+          {
+            "decode": 27.100277155435265,
+            "decode_tok_s": 27.2,
+            "ttft": 2.4794300000648946,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 70,
+            "drafts_accepted": 62,
+            "hit_rate": 0.935,
+            "output_sha256": "be1271b1a492f1618b7bc16f7296582206d9a8fbdab0f6cbd8eba322b5354acc"
+          },
+          {
+            "decode": 31.887288751750354,
+            "decode_tok_s": 32.0,
+            "ttft": 2.5375504000112414,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 74,
+            "drafts_accepted": 73,
+            "hit_rate": 0.95,
+            "output_sha256": "37825487b68e4e95ee761138c9af2cde524faa7f75777f6afc1279ede235fc5f"
+          },
+          {
+            "decode": 32.00478510100156,
+            "decode_tok_s": 32.0,
+            "ttft": 2.1672911001369357,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 121,
+            "drafts_accepted": 110,
+            "hit_rate": 0.957,
+            "output_sha256": "796d9163e587d4dc44e4e3aea7251605135db044ba18772917a7181a37678882"
+          },
+          {
+            "decode": 29.00698020380307,
+            "decode_tok_s": 29.2,
+            "ttft": 2.3580916000064462,
+            "prompt_tokens": 126904,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 73,
+            "drafts_accepted": 66,
+            "hit_rate": 0.962,
+            "output_sha256": "5b5f7841dbfb95b373edf71a3ef6cb4271adea452330eb6576ec9fe4d01280d0"
+          }
+        ]
+      },
+      {
+        "name": "window-dsa-clean",
+        "client_decode_tokens_per_second_median": 29.334,
+        "engine_decode_tokens_per_second_median": 29.45,
+        "edited_first_token_seconds_median": 2.821,
+        "peak_gpu_gib": 79.72,
+        "requests": [
+          {
+            "decode": 27.883318734456026,
+            "decode_tok_s": 28.0,
+            "ttft": 65.9960930000525,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 0,
+            "drafts_offered": 135,
+            "drafts_accepted": 128,
+            "hit_rate": 0.904,
+            "output_sha256": "d413aed43878c015336deaa621d498e494a630daaa2b6a2e6e232e63fe8557ec"
+          },
+          {
+            "decode": 29.081111483598967,
+            "decode_tok_s": 29.3,
+            "ttft": 2.473394300090149,
+            "prompt_tokens": 126905,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 87,
+            "drafts_accepted": 82,
+            "hit_rate": 0.934,
+            "output_sha256": "2b0aa6e2be7dfdba36d640c554ec571e09f5acbfb2257db2be533982268e40b6"
+          },
+          {
+            "decode": 29.377132351442043,
+            "decode_tok_s": 29.6,
+            "ttft": 2.6139924000017345,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 70,
+            "drafts_accepted": 62,
+            "hit_rate": 0.935,
+            "output_sha256": "be1271b1a492f1618b7bc16f7296582206d9a8fbdab0f6cbd8eba322b5354acc"
+          },
+          {
+            "decode": 34.04119291002219,
+            "decode_tok_s": 34.1,
+            "ttft": 3.0078398999758065,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 74,
+            "drafts_accepted": 73,
+            "hit_rate": 0.95,
+            "output_sha256": "37825487b68e4e95ee761138c9af2cde524faa7f75777f6afc1279ede235fc5f"
+          },
+          {
+            "decode": 34.097907195414805,
+            "decode_tok_s": 34.2,
+            "ttft": 2.820825499948114,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 121,
+            "drafts_accepted": 110,
+            "hit_rate": 0.932,
+            "output_sha256": "d89ce9558744f1950d8f8d113bec48218f9716d45b3ac1282f917ca164d68b8f"
+          },
+          {
+            "decode": 29.28994891833395,
+            "decode_tok_s": 29.3,
+            "ttft": 3.3324959999881685,
+            "prompt_tokens": 126904,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 73,
+            "drafts_accepted": 61,
+            "hit_rate": 0.945,
+            "output_sha256": "18b69ffc42394b01023c3b923bce5cf269ffd5229d854201a2cc52cc7558f7fd"
+          }
+        ]
+      },
+      {
+        "name": "window-dsa-clean-original",
+        "client_decode_tokens_per_second_median": 28.189,
+        "engine_decode_tokens_per_second_median": 28.35,
+        "edited_first_token_seconds_median": 2.886,
+        "peak_gpu_gib": 79.72,
+        "requests": [
+          {
+            "decode": 27.057746202544323,
+            "decode_tok_s": 27.2,
+            "ttft": 66.22187519981526,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 0,
+            "drafts_offered": 135,
+            "drafts_accepted": 128,
+            "hit_rate": 0.904,
+            "output_sha256": "d413aed43878c015336deaa621d498e494a630daaa2b6a2e6e232e63fe8557ec"
+          },
+          {
+            "decode": 28.322309603634242,
+            "decode_tok_s": 28.5,
+            "ttft": 2.1278818999417126,
+            "prompt_tokens": 126905,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 87,
+            "drafts_accepted": 82,
+            "hit_rate": 0.934,
+            "output_sha256": "2b0aa6e2be7dfdba36d640c554ec571e09f5acbfb2257db2be533982268e40b6"
+          },
+          {
+            "decode": 27.52092818905819,
+            "decode_tok_s": 27.8,
+            "ttft": 2.3450076999142766,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 70,
+            "drafts_accepted": 62,
+            "hit_rate": 0.935,
+            "output_sha256": "be1271b1a492f1618b7bc16f7296582206d9a8fbdab0f6cbd8eba322b5354acc"
+          },
+          {
+            "decode": 33.582476037825906,
+            "decode_tok_s": 33.9,
+            "ttft": 3.000136199872941,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 78,
+            "drafts_accepted": 76,
+            "hit_rate": 0.97,
+            "output_sha256": "bfd3964f67bf04cfd9442efa0db1d25dd21c69640a2c08faf8bc29608f44ba73"
+          },
+          {
+            "decode": 30.552324767353618,
+            "decode_tok_s": 30.7,
+            "ttft": 2.983490000013262,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 124,
+            "drafts_accepted": 109,
+            "hit_rate": 0.953,
+            "output_sha256": "796d9163e587d4dc44e4e3aea7251605135db044ba18772917a7181a37678882"
+          },
+          {
+            "decode": 28.055976284645922,
+            "decode_tok_s": 28.2,
+            "ttft": 2.8857346998993307,
+            "prompt_tokens": 126904,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 69,
+            "drafts_accepted": 59,
+            "hit_rate": 0.962,
+            "output_sha256": "efa503e65c8dad5d8e65f5ff6c7708fe77efd3ca3659fb1249828e3c3db2b537"
+          }
+        ]
+      },
+      {
+        "name": "window-dsa-clean-repeat",
+        "client_decode_tokens_per_second_median": 28.222,
+        "engine_decode_tokens_per_second_median": 29.1,
+        "edited_first_token_seconds_median": 2.611,
+        "peak_gpu_gib": 79.72,
+        "requests": [
+          {
+            "decode": 27.9620311329515,
+            "decode_tok_s": 28.1,
+            "ttft": 66.07945929979905,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 0,
+            "drafts_offered": 135,
+            "drafts_accepted": 128,
+            "hit_rate": 0.904,
+            "output_sha256": "d413aed43878c015336deaa621d498e494a630daaa2b6a2e6e232e63fe8557ec"
+          },
+          {
+            "decode": 28.4825043599348,
+            "decode_tok_s": 29.1,
+            "ttft": 2.161217999877408,
+            "prompt_tokens": 126905,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 87,
+            "drafts_accepted": 82,
+            "hit_rate": 0.934,
+            "output_sha256": "2b0aa6e2be7dfdba36d640c554ec571e09f5acbfb2257db2be533982268e40b6"
+          },
+          {
+            "decode": 27.552300107866973,
+            "decode_tok_s": 27.8,
+            "ttft": 2.370042199967429,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 70,
+            "drafts_accepted": 62,
+            "hit_rate": 0.935,
+            "output_sha256": "be1271b1a492f1618b7bc16f7296582206d9a8fbdab0f6cbd8eba322b5354acc"
+          },
+          {
+            "decode": 34.96104579909738,
+            "decode_tok_s": 35.1,
+            "ttft": 2.6109472000971437,
+            "prompt_tokens": 126908,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 78,
+            "drafts_accepted": 76,
+            "hit_rate": 0.97,
+            "output_sha256": "bfd3964f67bf04cfd9442efa0db1d25dd21c69640a2c08faf8bc29608f44ba73"
+          },
+          {
+            "decode": 31.624360612987825,
+            "decode_tok_s": 31.7,
+            "ttft": 3.0103410999290645,
+            "prompt_tokens": 126909,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 124,
+            "drafts_accepted": 109,
+            "hit_rate": 0.953,
+            "output_sha256": "796d9163e587d4dc44e4e3aea7251605135db044ba18772917a7181a37678882"
+          },
+          {
+            "decode": 26.286731371826733,
+            "decode_tok_s": 29.1,
+            "ttft": 2.66357189998962,
+            "prompt_tokens": 126904,
+            "completion_tokens": 192,
+            "reused": 126881,
+            "drafts_offered": 69,
+            "drafts_accepted": 59,
+            "hit_rate": 0.962,
+            "output_sha256": "efa503e65c8dad5d8e65f5ff6c7708fe77efd3ca3659fb1249828e3c3db2b537"
+          }
+        ]
+      }
+    ]
+  },
+  "rl2b4_qualification": {
+    "chat": true,
+    "reasoning": true,
+    "tools": true,
+    "stream_30s_tokens_per_second": 39.37,
+    "model_loaded": true,
+    "claude_code": true,
+    "web_chat_http_status": 200,
+    "context_retrieval": [
+      {
+        "prompt_tokens": 65554,
+        "codes_found": 3,
+        "codes_expected": 3
+      },
+      {
+        "prompt_tokens": 111424,
+        "codes_found": 3,
+        "codes_expected": 3
+      },
+      {
+        "prompt_tokens": 126967,
+        "codes_found": 3,
+        "codes_expected": 3
+      }
+    ]
+  }
+}
