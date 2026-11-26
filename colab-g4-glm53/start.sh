@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# One-command launcher: provisions Google Colab G4 (RTX PRO 6000 Blackwell 96 GB),
-# builds Project Maya for sm_120, downloads & packs an abliterated GLM-5.3-Flash EXL3 quant
+# One-command launcher: provisions Google Colab G4 or A100 80 GB High-RAM,
+# builds Project Maya, downloads & packs an abliterated GLM-5.3-Flash EXL3 quant
 # + DFlash2 drafter, starts the tuned OpenAI/Anthropic server on remote :8090,
 # and opens an SSH port-forward tunnel to http://127.0.0.1:<PORT>/v1.
 #
 # Usage:
-#   ./start.sh [2.51|3.05|4.05] [--ctx 131072|262144] [--port 18100] [--session glm53] [--bg] [--no-wait]
+#   ./start.sh [2.51|3.05|4.05] [--gpu G4|A100] [--ctx 131072|262144] [--port 18100] [--session NAME] [--bg] [--no-wait]
 #
 # Examples:
 #   ./start.sh                 # Default: 2.51bpw (~102 tok/s), 131K ctx, localhost:18100
 #   ./start.sh 3.05            # Balanced quality (~89-95 tok/s), 131K ctx
 #   ./start.sh 4.05            # Q4-level quality (~72 tok/s), 131K ctx
 #   ./start.sh 2.51 --ctx 262144 --bg
+#   ./start.sh --gpu A100      # A100 80 GB High-RAM, 2.51 bpw, 131K ctx, session glm53-a100
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,14 +21,19 @@ KEY="${COLAB_SSH_KEY:-$HOME/.ssh/id_ed25519_colab}"
 
 TIER="2.51"
 CTX="131072"
+GPU="G4"
 LOCAL_PORT="18100"
-SESSION="glm53"
+SESSION=""
 TUNNEL_MODE="fg"
 WAIT_FOR_GPU="1"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     2.51|3.05|4.05) TIER="$1"; shift ;;
+    --gpu)
+      [ $# -ge 2 ] || { echo "Missing value for --gpu" >&2; exit 1; }
+      GPU="$2"; shift 2
+      ;;
     --ctx)
       [ $# -ge 2 ] || { echo "Missing value for --ctx" >&2; exit 1; }
       CTX="$2"; shift 2
@@ -43,12 +49,32 @@ while [ $# -gt 0 ]; do
     --bg)           TUNNEL_MODE="--bg"; shift ;;
     --no-wait)      WAIT_FOR_GPU="0"; shift ;;
     -h|--help)
-      sed -n '2,15p' "$0"
+      sed -n '2,16p' "$0"
       exit 0
       ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
   esac
 done
+
+case "$GPU" in
+  G4)
+    SESSION="${SESSION:-glm53}"
+    GPU_DESC="Colab G4 (RTX PRO 6000 Blackwell 96 GB)"
+    ALLOCATION_DESC="Colab G4 (~10.05 CU/hr)"
+    GPU_FLAGS=(--gpu G4)
+    ;;
+  A100)
+    if [ "$TIER" != "2.51" ] || [ "$CTX" != "131072" ]; then
+      echo "[start] The A100 profile supports only 2.51 bpw with --ctx 131072." >&2
+      exit 1
+    fi
+    SESSION="${SESSION:-glm53-a100}"
+    GPU_DESC="Colab A100 80 GB High-RAM"
+    ALLOCATION_DESC="$GPU_DESC"
+    GPU_FLAGS=(--gpu A100 --high-mem)
+    ;;
+  *) echo "[start] Unsupported GPU '$GPU'. Use --gpu G4 or --gpu A100." >&2; exit 1 ;;
+esac
 
 if ! command -v "$COLAB_BIN" >/dev/null 2>&1 && [ ! -x "$COLAB_BIN" ]; then
   echo "[start] Error: colab CLI not found at '$COLAB_BIN'." >&2
@@ -105,11 +131,11 @@ fi
 
 printf '\n'
 printf '%s╭──────────────────────────────────────────────────────────────────────╮%s\n' "$C_CYAN" "$C_RESET"
-printf '%s│%s  %sGLM-5.3-Flash Uncensored · Colab G4 Launcher%s                        %s│%s\n' \
+printf '%s│%s  %sGLM-5.3-Flash Uncensored · Colab Launcher%s                           %s│%s\n' \
   "$C_CYAN" "$C_RESET" "$C_BOLD" "$C_RESET" "$C_CYAN" "$C_RESET"
 printf '%s╰──────────────────────────────────────────────────────────────────────╯%s\n' "$C_CYAN" "$C_RESET"
 printf '  %s%-12s%s %s%s%s\n' "$C_DIM" "Session" "$C_RESET" "$C_BOLD" "$SESSION" "$C_RESET"
-printf '  %s%-12s%s %s\n' "$C_DIM" "GPU" "$C_RESET" "Colab G4 (RTX PRO 6000 Blackwell 96 GB)"
+printf '  %s%-12s%s %s\n' "$C_DIM" "GPU" "$C_RESET" "$GPU_DESC"
 printf '  %s%-12s%s %s%s bpw%s\n' "$C_DIM" "Quant" "$C_RESET" "$C_CYAN" "$TIER" "$C_RESET"
 printf '  %s%-12s%s %s\n' "$C_DIM" "Context" "$C_RESET" "$CTX"
 printf '  %s%-12s%s %s\n' "$C_DIM" "Local Port" "$C_RESET" "$LOCAL_PORT"
@@ -124,38 +150,37 @@ sleep_with_countdown() {
   if [ "$LOCAL_IS_TTY" -eq 1 ]; then
     while [ "$rem" -gt 0 ]; do
       local f="${frames:$((idx % 10)):1}"
-      printf '\r  %s%s%s G4 busy (503). Next check (#%s) in %02ds... %s(Ctrl+C to stop)%s\033[K' \
-        "$C_YELLOW" "$f" "$C_RESET" "$attempt" "$rem" "$C_DIM" "$C_RESET"
+      printf '\r  %s%s%s %s busy (503). Next check (#%s) in %02ds... %s(Ctrl+C to stop)%s\033[K' \
+        "$C_YELLOW" "$f" "$C_RESET" "$GPU" "$attempt" "$rem" "$C_DIM" "$C_RESET"
       sleep 1
       rem=$((rem - 1))
       idx=$((idx + 1))
     done
     printf '\r\033[K'
   else
-    printf '  G4 busy (503). Waiting %ss before retry #%s...\n' "$secs" "$attempt"
+    printf '  %s busy (503). Waiting %ss before retry #%s...\n' "$GPU" "$secs" "$attempt"
     sleep "$secs"
   fi
 }
 
-create_g4_session() {
+create_session() {
   local attempt=1
   local base_delays=(30 45 60 90 120)
   local max_cap="${COLAB_WAIT_CAP:-120}"
   local custom_base="${COLAB_RETRY_BASE:-}"
   local max_attempts="${COLAB_MAX_ATTEMPTS:-0}"
 
-  printf '\n  %s▸%s Creating new Colab G4 session %s%s%s (~10.05 CU/hr)...\n' \
-    "$C_YELLOW" "$C_RESET" "$C_BOLD" "$SESSION" "$C_RESET"
+  printf '\n  %s▸%s Creating %s%s%s on %s...\n' \
+    "$C_YELLOW" "$C_RESET" "$C_BOLD" "$SESSION" "$C_RESET" "$ALLOCATION_DESC"
 
   while true; do
     local out rc=0
-    # NOTE: Never pass --high-mem for G4; G4 already allocates the full 176 GiB RAM / 48 vCPU shape.
     # Disable colab-cli's internal 4x retry burst so we control rate-limit-safe spacing ourselves.
-    out="$(COLAB_CLI_ASSIGN_RETRIES=0 "$COLAB_BIN" new -s "$SESSION" --gpu G4 2>&1)" || rc=$?
+    out="$(COLAB_CLI_ASSIGN_RETRIES=0 "$COLAB_BIN" new -s "$SESSION" "${GPU_FLAGS[@]}" 2>&1)" || rc=$?
 
     if [ "$rc" -eq 0 ] && ! grep -qiE "Error:|Traceback|Service Unavailable|Allocation refused|Backend rejected" <<<"$out"; then
-      printf '  %s✓%s Colab G4 session %s%s%s allocated (attempt #%s)\n' \
-        "$C_GREEN" "$C_RESET" "$C_BOLD" "$SESSION" "$C_RESET" "$attempt"
+      printf '  %s✓%s Colab %s session %s%s%s allocated (attempt #%s)\n' \
+        "$C_GREEN" "$C_RESET" "$GPU" "$C_BOLD" "$SESSION" "$C_RESET" "$attempt"
       return 0
     fi
 
@@ -170,7 +195,7 @@ create_g4_session() {
     # Retry only transient capacity / gateway / timeout errors (503/502/504/ReadTimeout)
     if [ "$WAIT_FOR_GPU" = "1" ] && grep -qiE "Service Unavailable|503|502|504|ReadTimeout|timed out|Temporary|capacity|Resource Exhausted" <<<"$out"; then
       if [ "$max_attempts" -gt 0 ] && [ "$attempt" -ge "$max_attempts" ]; then
-        printf '\n  %s✗%s Reached COLAB_MAX_ATTEMPTS=%s without available G4.\n' "$C_YELLOW" "$C_RESET" "$max_attempts" >&2
+        printf '\n  %s✗%s Reached COLAB_MAX_ATTEMPTS=%s without available %s.\n' "$C_YELLOW" "$C_RESET" "$max_attempts" "$GPU" >&2
         return 1
       fi
 
@@ -199,7 +224,7 @@ create_g4_session() {
       continue
     fi
 
-    printf '\n  %s✗%s Failed to create Colab G4 session:\n' "$C_YELLOW" "$C_RESET" >&2
+    printf '\n  %s✗%s Failed to create Colab %s session:\n' "$C_YELLOW" "$C_RESET" "$GPU" >&2
     printf '%s\n' "$out" >&2
     return 1
   done
@@ -208,7 +233,7 @@ create_g4_session() {
 session_rc=0
 session_check="$("$COLAB_BIN" status -s "$SESSION" 2>&1)" || session_rc=$?
 if [ "$session_rc" -ne 0 ] || grep -qiE "not found|no active sessions|does not exist" <<<"$session_check"; then
-  create_g4_session
+  create_session
 fi
 
 printf '\n'
@@ -223,7 +248,7 @@ if usage_out="$("$COLAB_BIN" usage 2>&1)"; then
   done <<< "$usage_out"
 fi
 
-"$COLAB_BIN" ssh -s "$SESSION" -i "$KEY" -- bash -s -- "$HF_REPO" "$MODEL_DIR" "$CTX" "$SPEC_MIN_P" "$TIER" "$LOCAL_IS_TTY" <<'REMOTE_EOF'
+if "$COLAB_BIN" ssh -s "$SESSION" -i "$KEY" -- bash -s -- "$HF_REPO" "$MODEL_DIR" "$CTX" "$SPEC_MIN_P" "$TIER" "$LOCAL_IS_TTY" "$GPU" <<'REMOTE_EOF'
 set -euo pipefail
 HF_REPO="$1"
 MODEL_DIR="$2"
@@ -231,6 +256,7 @@ CTX="$3"
 SPEC_MIN_P="$4"
 TIER="$5"
 IS_TTY="${6:-0}"
+GPU="$7"
 [ -n "${NO_COLOR:-}" ] && IS_TTY=0
 
 if [ "$IS_TTY" -eq 1 ]; then
@@ -314,6 +340,32 @@ run_with_spinner() {
 
 export PATH="/usr/local/cuda/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
+CUDA_ARCH=120
+BUILD_JOBS=24
+MAYA_DIR="/content/project-maya"
+MAYA_CLONE_FLAGS=(--depth 1)
+VRAM_DESC="96 GB"
+if [ "$GPU" = "A100" ]; then
+  if ! gpu_info="$(nvidia-smi --id=0 --query-gpu=name,memory.total --format=csv,noheader,nounits)"; then
+    printf '  %s✗ Could not verify the Colab A100 GPU.%s\n' "$C_RED" "$C_RESET" >&2
+    exit 1
+  fi
+  # An 80 GB card can report slightly less than 81920 MiB after device reservations.
+  if ! [[ "$gpu_info" =~ ^[^,]*A100[^,]*,[[:space:]]*([0-9]+)[[:space:]]*$ ]] || [ "${BASH_REMATCH[1]}" -lt 80000 ]; then
+    printf '  %s✗ Expected an A100 80 GB GPU. Detected %s.%s\n' "$C_RED" "$gpu_info" "$C_RESET" >&2
+    exit 1
+  fi
+  step_ok "Verified ${gpu_info%%,*} (${BASH_REMATCH[1]} MiB VRAM)"
+  CUDA_ARCH=80
+  BUILD_JOBS="$(nproc)"
+  MAYA_VERSION="v1.1.74"
+  MLA_BACKPORT="0df10dde63168adea2a004fbdc984222a311f059"
+  MAYA_DIR="/content/project-maya-a100-$MAYA_VERSION-${MLA_BACKPORT:0:7}"
+  MAYA_CLONE_FLAGS+=(--branch "$MAYA_VERSION")
+  VRAM_DESC="80 GB"
+fi
+BUILD_DIR="$MAYA_DIR/build"
+
 step_header 1 "Checking tools & Python dependencies"
 install_deps() {
   if ! command -v ninja >/dev/null 2>&1 || ! command -v cmake >/dev/null 2>&1; then
@@ -333,33 +385,48 @@ else
   step_ok "Dependencies ready in $(fmt_duration "$LAST_DURATION")"
 fi
 
-step_header 2 "Building Project Maya (CUDA sm_120)"
+step_header 2 "Building Project Maya (CUDA sm_${CUDA_ARCH})"
 cd /content
-if [ ! -d /content/project-maya ]; then
+if [ ! -d "$MAYA_DIR" ]; then
   run_with_spinner "Cloning Project Maya..." /content/maya-build.log \
-    git clone --depth 1 https://github.com/mw00/project-maya.git /content/project-maya || \
+    git clone "${MAYA_CLONE_FLAGS[@]}" https://github.com/mw00/project-maya.git "$MAYA_DIR" || \
     fail_with_log "Failed to clone Project Maya." /content/maya-build.log 50
 fi
-cd /content/project-maya
+cd "$MAYA_DIR"
 
 build_maya() {
+  if [ "$GPU" = "A100" ]; then
+    # Use the upstream vectorized INT8 attention loads on the tested Maya release.
+    local patch_path="$BUILD_DIR/int8-mla.patch"
+    mkdir -p "$BUILD_DIR" || return
+    if [ ! -f "$patch_path" ]; then
+      curl -fsSL --retry 2 "https://github.com/mw00/project-maya/commit/$MLA_BACKPORT.patch" \
+        -o "$patch_path.tmp" || return
+      printf '%s  %s\n' '83c5b87e6c038e8d42228c7f57130722e0162517a215d06a746ea48c25bf1b26' "$patch_path.tmp" | \
+        sha256sum --check || return
+      mv "$patch_path.tmp" "$patch_path" || return
+    fi
+    if ! git apply --reverse --check "$patch_path" 2>/dev/null; then
+      git apply "$patch_path" || return
+    fi
+  fi
   python3 -c 'import setup as S; S.get_llama_cpp()'
-  cmake -G Ninja -S . -B build \
+  cmake -G Ninja -S . -B "$BUILD_DIR" \
     -DCMAKE_BUILD_TYPE=Release \
     -DSTRATA_ENABLE_CUDA=ON \
-    -DCMAKE_CUDA_ARCHITECTURES=120 \
+    -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCH" \
     -DSTRATA_NATIVE_EXPERTS=ON \
     -DSTRATA_BUILD_TESTS=OFF \
     -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc \
     -DCUDAToolkit_ROOT=/usr/local/cuda \
-    -DSTRATA_GGML_DIR=/content/project-maya/third_party/llama.cpp
-  cmake --build build --target maya -j 24
+    -DSTRATA_GGML_DIR="$MAYA_DIR/third_party/llama.cpp"
+  cmake --build "$BUILD_DIR" --target maya -j "$BUILD_JOBS"
 }
 
-if [ -x /content/project-maya/build/maya ]; then
+if [ -x "$BUILD_DIR/maya" ]; then
   step_ok "Cached"
 else
-  run_with_spinner "Building Maya (CUDA sm_120)..." /content/maya-build.log build_maya || \
+  run_with_spinner "Building Maya (CUDA sm_${CUDA_ARCH})..." /content/maya-build.log build_maya || \
     fail_with_log "Project Maya build failed." /content/maya-build.log 50
   step_ok "Built in $(fmt_duration "$LAST_DURATION")"
 fi
@@ -434,33 +501,56 @@ if [ -f "/content/models/${MODEL_DIR}/pack/dense.bin" ]; then
   step_ok "Cached"
 else
   run_with_spinner "Packing EXL3 weights..." /content/maya-pack.log \
-    python3 /content/project-maya/tools/exl3_pack.py --model "/content/models/${MODEL_DIR}" || \
+    python3 "$MAYA_DIR/tools/exl3_pack.py" --model "/content/models/${MODEL_DIR}" || \
     fail_with_log "Failed to pack EXL3 weights." /content/maya-pack.log 50
   step_ok "Packed in $(fmt_duration "$LAST_DURATION")"
 fi
 
 step_header 5 "Writing Maya server config"
-python3 - "$MODEL_DIR" "$CTX" "$SPEC_MIN_P" "$TIER" <<'PY'
+python3 - "$MODEL_DIR" "$CTX" "$SPEC_MIN_P" "$TIER" "$GPU" "$BUILD_DIR/maya" <<'PY'
 import sys, json
-model_dir, ctx, spec_p, tier = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+model_dir, context, spec_p, tier, gpu, exe = sys.argv[1:]
+ctx = int(context)
 pack = f"/content/models/{model_dir}/pack"
+drafter = "/content/models/dflash2/GLM-5.3-Flash-DFlash2-Q4_K_M.gguf"
 
 args = [
     "--glm-pack", pack,
     "--max-context", str(ctx),
     "--vram-reserve-mib", "200",
     "--glm-ram-resident",
-    "--dflash", "/content/models/dflash2/GLM-5.3-Flash-DFlash2-Q4_K_M.gguf",
+    "--dflash", drafter,
     "--spec-min-p", spec_p,
 ]
-if ctx <= 131072:
+engine_env = {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "MAYA_GLM_NGRAM_DRAFT": "1",
+}
+if gpu == "A100":
+    args += ["--kv", "int8", "--kv-streaming", "on", "--kv-resident", "20480"]
+    engine_env.update({
+        "MAYA_GLM_DSA_GRAPHS": "1",
+        "MAYA_GLM_WIN_WAIT_ROWS": "1",
+        "MAYA_GLM_MV_EXACT_COLS": "1",
+        "MAYA_GLM_WIN_HC_ROWS": "1",
+        "MAYA_GLM_WIN_STAGGER": "0",
+    })
+elif ctx <= 131072:
     args += ["--kv", "k8v4"]
 else:
     # k8v4 cannot be combined with --kv-resident; use int8 KV streaming for 262K+
     args += ["--kv", "int8", "--kv-resident", "20480"]
 
+if gpu == "G4":
+    engine_env.update({
+        "MAYA_GLM_PCIE_SHARE": "0.00",
+        "MAYA_GLM_CPU_LANE": "18",
+        "MAYA_GLM_DSA_GRAPHS": "1",
+    })
+
 cfg = {
-    "exe": "/content/project-maya/build/maya",
+    "exe": exe,
     "pack": pack,
     "tokenizer": f"{pack}/tokenizer",
     "model": f"glm-5.3-flash-uncensored-{tier}bpw",
@@ -469,31 +559,28 @@ cfg = {
     "port": 8090,
     "max_context": ctx,
     "args": args,
-    "env": {
-        "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
-        "CUDA_VISIBLE_DEVICES": "0",
-        "MAYA_GLM_PCIE_SHARE": "0.00",
-        "MAYA_GLM_CPU_LANE": "18",
-        "MAYA_GLM_NGRAM_DRAFT": "1",
-        "MAYA_GLM_DSA_GRAPHS": "1",
-    },
+    "env": engine_env,
 }
 with open("/content/maya-glm53.json", "w") as f:
     json.dump(cfg, f, indent=2)
 PY
-if [ "$CTX" -le 131072 ]; then
-  KV_DESC="k8v4"
+if [ "$GPU" = "A100" ]; then
+  step_ok "Config ready with INT8 KV (20480 tokens resident) and batched DFlash2"
 else
-  KV_DESC="int8 (kv_resident=20480)"
+  if [ "$CTX" -le 131072 ]; then
+    KV_DESC="k8v4"
+  else
+    KV_DESC="int8 (kv_resident=20480)"
+  fi
+  step_ok "Config ready: ${KV_DESC}, DFlash2, spec_min_p=${SPEC_MIN_P}, CPU_LANE=18, DSA_GRAPHS=1"
 fi
-step_ok "Config ready: ${KV_DESC}, DFlash2, spec_min_p=${SPEC_MIN_P}, CPU_LANE=18, DSA_GRAPHS=1"
 
-step_header 6 "Loading GLM-5.3-Flash (${TIER} bpw) into 96 GB VRAM"
+step_header 6 "Loading GLM-5.3-Flash (${TIER} bpw) into ${VRAM_DESC} VRAM"
 pkill -f "serve/server.py" 2>/dev/null || true
 pkill -f "build/maya" 2>/dev/null || true
 sleep 1
 
-nohup python3 /content/project-maya/serve/server.py \
+nohup python3 "$MAYA_DIR/serve/server.py" \
   --engine maya \
   --config /content/maya-glm53.json \
   --host 127.0.0.1 \
@@ -548,6 +635,15 @@ if [ "$ready" -ne 1 ]; then
 fi
 step_ok "Model ready in $(fmt_duration "$((SECONDS - t0))")"
 REMOTE_EOF
+then
+  :
+else
+  setup_rc=$?
+  if [ "$GPU" = "A100" ]; then
+    printf '[start] To release the Colab session, run %q %q %q\n' "${SCRIPT_DIR}/stop.sh" "$SESSION" "$LOCAL_PORT" >&2
+  fi
+  exit "$setup_rc"
+fi
 
 METAFILE="/tmp/colab-tunnel-${SESSION}-${LOCAL_PORT}.env"
 cat > "$METAFILE" <<EOF

@@ -1,6 +1,6 @@
 <div align="center">
 
-# GLM-5.3-Flash Uncensored on Google Colab G4
+# GLM-5.3-Flash Uncensored on Google Colab G4 and A100
 
 **Up to 102.3 tok/s at 131K context** on a single **RTX PRO 6000 Blackwell (96 GB)** via [Project Maya](https://github.com/mw00/project-maya) (`v1.1.74`), tunneled straight to `127.0.0.1` on your machine.
 
@@ -14,7 +14,7 @@
 
 ---
 
-One-command launcher for running abliterated **GLM-5.3-Flash (321B-A18B)** EXL3 quants with a **DFlash2** drafter on **Google Colab G4**. It provisions the G4 VM, builds Project Maya for `sm_120`, downloads and packs the weights, starts an OpenAI- and Anthropic-compatible server on the VM, and opens a self-healing SSH port-forward to `http://127.0.0.1:18100`.
+One-command launcher for running abliterated **GLM-5.3-Flash (321B-A18B)** EXL3 quants with a **DFlash2** drafter on Google Colab. It provisions a G4 or A100 VM, builds Project Maya for its CUDA architecture, downloads and packs the weights, starts an OpenAI- and Anthropic-compatible server on the VM, and opens a self-healing SSH port-forward to `http://127.0.0.1:18100`.
 
 Once the tunnel passes a live `200 OK` check on `/v1/models`, it prints your local endpoints, model name, copy-pasteable `OPENAI_*` / Claude Code env snippets, and the stop command.
 
@@ -31,7 +31,7 @@ If you do not have an `ed25519` key at `~/.ssh/id_ed25519_colab`, `start.sh` / `
 ## Quick start
 
 ```bash
-git clone https://github.com/alesha-pro/tools.git
+git clone https://github.com/jokrasno/tools.git
 cd tools/colab-g4-glm53
 
 # Default (~102.3 tok/s): EXL3 2.51 bpw Uncensored, 131K context, foreground tunnel
@@ -48,6 +48,36 @@ cd tools/colab-g4-glm53
 ```
 
 All three scripts resolve their own directory via `SCRIPT_DIR`, so you can also invoke them from any working directory (for example, `./colab-g4-glm53/start.sh`).
+
+### A100 80 GB High-RAM
+
+The A100 profile runs the `2.51 bpw` EXL3 quant at 131,072 context. It requests a High-RAM runtime and checks for an A100 with 80 GB of VRAM before downloading weights or building Project Maya `v1.1.74` for `sm_80`. Use `google-colab-cli` 0.8.0 or newer for the A100 allocation.
+
+```bash
+./start.sh --gpu A100
+./tunnel.sh glm53-a100 18100  # reconnect to the running VM
+./stop.sh glm53-a100 18100    # release the billable VM when done
+```
+
+The A100 session defaults to `glm53-a100`. Supply the same session and port to `tunnel.sh` and `stop.sh` if you override them.
+
+The A100 uses an INT8 attention cache with 20,480 tokens in VRAM and streams older cache entries from host RAM when needed. A CUDA kernel backport speeds up INT8 cache reads, and Maya batches draft verification. The host calibrates the split between CPU expert computation and PCIe transfers. The profile uses the same 2.51 bpw model and all of its experts. [Project Maya attention kernel change](https://github.com/mw00/project-maya/commit/0df10dde63168adea2a004fbdc984222a311f059)
+
+Measured on one Colab A100-SXM4-80GB High-RAM runtime with 12 vCPUs and 131,072 context.
+
+| Workload | Before tuning | A100 profile |
+| --- | ---: | ---: |
+| Short chat replies, mean of 12 requests | 30.2 tok/s | **35.6 tok/s (+18%)** |
+| Decode at 12K context, median of two requests | 34.1 tok/s | **41.4 tok/s (+21%)** |
+| Prefill a 12K prompt, median of two requests | 1,767 tok/s | **1,785 tok/s (+1%)** |
+
+The before runs used Maya v1.1.74 with FP16 attention cache and DFlash2. The short test covers six prompts with 192 generated tokens each and thinking disabled. The 12K test uses 160 generated tokens for decode and one for prefill. Longer chats may spend more time transferring cache entries from RAM. [Project Maya HTTP benchmark](https://github.com/mw00/project-maya/blob/v1.1.74/tools/strata/bench_http.py)
+
+Run the single-request chat benchmark after the tunnel is ready.
+
+```bash
+python3 bench-a100.py --url http://127.0.0.1:18100
+```
 
 ### Cold start timing
 
