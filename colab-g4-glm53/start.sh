@@ -345,6 +345,7 @@ BUILD_JOBS=24
 MAYA_DIR="/content/project-maya"
 MAYA_CLONE_FLAGS=(--depth 1)
 VRAM_DESC="96 GB"
+HF_REVISION=""
 if [ "$GPU" = "A100" ]; then
   if ! gpu_info="$(nvidia-smi --id=0 --query-gpu=name,memory.total --format=csv,noheader,nounits)"; then
     printf '  %s✗ Could not verify the Colab A100 GPU.%s\n' "$C_RED" "$C_RESET" >&2
@@ -359,9 +360,12 @@ if [ "$GPU" = "A100" ]; then
   CUDA_ARCH=80
   BUILD_JOBS="$(nproc)"
   MAYA_VERSION="v1.1.74"
+  MAYA_COMMIT="e8d4f297f434091082e4d297ea78dea0c7be3f57"
   MLA_BACKPORT="0df10dde63168adea2a004fbdc984222a311f059"
-  MAYA_DIR="/content/project-maya-a100-$MAYA_VERSION-${MLA_BACKPORT:0:7}"
+  DSA_BACKPORT="51a70bd29add3528ca56b4776aa7a9f6e455799c"
+  MAYA_DIR="/content/project-maya-a100-$MAYA_VERSION-${DSA_BACKPORT:0:7}"
   MAYA_CLONE_FLAGS+=(--branch "$MAYA_VERSION")
+  HF_REVISION="d6eb7f518c1a183f09bc677c1864b5a888625e27"
   VRAM_DESC="80 GB"
 fi
 BUILD_DIR="$MAYA_DIR/build"
@@ -394,21 +398,28 @@ if [ ! -d "$MAYA_DIR" ]; then
 fi
 cd "$MAYA_DIR"
 
+apply_maya_backport() {
+  local commit="$1" checksum="$2" patch_path="$BUILD_DIR/$3.patch"
+  mkdir -p "$BUILD_DIR" || return
+  if [ ! -f "$patch_path" ]; then
+    curl -fsSL --retry 2 "https://github.com/mw00/project-maya/commit/$commit.patch" -o "$patch_path.tmp" || return
+    printf '%s  %s\n' "$checksum" "$patch_path.tmp" | sha256sum --check || return
+    mv "$patch_path.tmp" "$patch_path" || return
+  fi
+  printf '%s  %s\n' "$checksum" "$patch_path" | sha256sum --check || return
+  if ! git apply --reverse --check "$patch_path" 2>/dev/null; then
+    git apply "$patch_path" || return
+  fi
+}
+
 build_maya() {
   if [ "$GPU" = "A100" ]; then
-    # Use the upstream vectorized INT8 attention loads on the tested Maya release.
-    local patch_path="$BUILD_DIR/int8-mla.patch"
-    mkdir -p "$BUILD_DIR" || return
-    if [ ! -f "$patch_path" ]; then
-      curl -fsSL --retry 2 "https://github.com/mw00/project-maya/commit/$MLA_BACKPORT.patch" \
-        -o "$patch_path.tmp" || return
-      printf '%s  %s\n' '83c5b87e6c038e8d42228c7f57130722e0162517a215d06a746ea48c25bf1b26' "$patch_path.tmp" | \
-        sha256sum --check || return
-      mv "$patch_path.tmp" "$patch_path" || return
+    if [ "$(git rev-parse HEAD)" != "$MAYA_COMMIT" ]; then
+      printf 'Expected Maya source commit %s.\n' "$MAYA_COMMIT" >&2
+      return 1
     fi
-    if ! git apply --reverse --check "$patch_path" 2>/dev/null; then
-      git apply "$patch_path" || return
-    fi
+    apply_maya_backport "$MLA_BACKPORT" '83c5b87e6c038e8d42228c7f57130722e0162517a215d06a746ea48c25bf1b26' int8-mla || return
+    apply_maya_backport "$DSA_BACKPORT" 'cb665f6c8a2a06a80e1f2e91758c58416a5e33322483e3a4e3e48600ed1872fc' dsa-window || return
   fi
   python3 -c 'import setup as S; S.get_llama_cpp()'
   cmake -G Ninja -S . -B "$BUILD_DIR" \
@@ -465,16 +476,19 @@ else
     done
     dl_t0=$SECONDS
     printf '  %s▸%s Downloading %s -> /content/models/%s\n' "$C_CYAN" "$C_RESET" "$HF_REPO" "$MODEL_DIR"
-    env HF_XET_HIGH_PERFORMANCE=1 python3 - "$HF_REPO" "/content/models/${MODEL_DIR}" "$IS_TTY" <<'PY'
+    env HF_XET_HIGH_PERFORMANCE=1 python3 - "$HF_REPO" "/content/models/${MODEL_DIR}" "$IS_TTY" "$HF_REVISION" <<'PY'
 import inspect, os, sys
 
-repo, dst, is_tty = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+repo, dst, tty, revision = sys.argv[1:]
+is_tty = tty == "1"
 if not is_tty:
     os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 
 from huggingface_hub import snapshot_download
 
 kwargs = {"repo_id": repo, "local_dir": dst, "max_workers": 8}
+if revision:
+    kwargs["revision"] = revision
 if is_tty:
     try:
         from huggingface_hub.utils import tqdm as hf_tqdm
@@ -531,6 +545,7 @@ if gpu == "A100":
     args += ["--kv", "int8", "--kv-streaming", "on", "--kv-resident", "20480"]
     engine_env.update({
         "MAYA_GLM_DSA_GRAPHS": "1",
+        "MAYA_GLM_DSA_SCORE2": "rl2b4",
         "MAYA_GLM_WIN_WAIT_ROWS": "1",
         "MAYA_GLM_MV_EXACT_COLS": "1",
         "MAYA_GLM_WIN_HC_ROWS": "1",
