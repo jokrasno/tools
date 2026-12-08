@@ -1,0 +1,96 @@
+{
+  "engine": "llama.cpp b13077 with native sm_89 Q4 sparse CUDA backend",
+  "model": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+  "revision": "adc42b50ad912f36717a5c8836bd1922a18caac7",
+  "quant": "UD-Q3_K_XL",
+  "launch": {
+    "context": 262144,
+    "key_cache": "q4_0",
+    "value_cache": "q4_0",
+    "draft_depth": 5,
+    "backend_sampling": true,
+    "sparse_q4": true
+  },
+  "benchmark": {
+    "run": "r3-patch-repeat",
+    "sample_count_per_run_at_5k": 6,
+    "retrieval_prompt_tokens_at_65k": 64892,
+    "retrieval_generated_tokens_at_65k": 25,
+    "matched_runs": {
+      "r3-patch-off-a": {
+        "median_generated_tokens_per_second_at_5k": 98.446,
+        "generated_tokens_per_second_at_65k": 104.3919,
+        "prefill_tokens_per_second_at_65k": 1159.3306
+      },
+      "r3-patch-on": {
+        "median_generated_tokens_per_second_at_5k": 99.62,
+        "generated_tokens_per_second_at_65k": 124.4904,
+        "prefill_tokens_per_second_at_65k": 1159.3145
+      },
+      "r3-patch-off-b": {
+        "median_generated_tokens_per_second_at_5k": 100.318,
+        "generated_tokens_per_second_at_65k": 108.9997,
+        "prefill_tokens_per_second_at_65k": 1172.0397
+      },
+      "r3-patch-repeat": {
+        "median_generated_tokens_per_second_at_5k": 100.137,
+        "generated_tokens_per_second_at_65k": 123.9273,
+        "prefill_tokens_per_second_at_65k": 1166.3409
+      }
+    },
+    "retrieval": [
+      {
+        "prompt_tokens": 130891,
+        "generated_tokens": 25,
+        "generated_tokens_per_second": 113.695,
+        "prefill_seconds": 121.47
+      },
+      {
+        "prompt_tokens": 249885,
+        "generated_tokens": 29,
+        "generated_tokens_per_second": 74.3139,
+        "prefill_seconds": 263.56
+      }
+    ]
+  },
+  "fastest_short_window_experiment": {
+    "run": "mtp5-32k",
+    "context": 32768,
+    "key_cache": "q8_0",
+    "value_cache": "q8_0",
+    "draft_depth": 5,
+    "median_generated_tokens_per_second": 89.429
+  },
+  "previous_profile_benchmark": {
+    "run": "mtp5-256k-k4v4",
+    "input_tokens_approx": 5000,
+    "sample_count": 6,
+    "median_generated_tokens_per_second": 89.073,
+    "fastest_sample_generated_tokens_per_second": 121.1,
+    "retrieval_passed_at_prompt_tokens": [
+      130891,
+      249885
+    ],
+    "generated_tokens_per_second_at_longest_prompt": 42.7409
+  },
+  "stock_gpu_sampling_benchmark": {
+    "run": "round2-sampling-repeat",
+    "repeat_run": "round2-sampling-gpu",
+    "input_tokens_approx": 5000,
+    "sample_count_per_run": 6,
+    "median_generated_tokens_per_second": 101.021,
+    "repeat_median_generated_tokens_per_second": 101.354,
+    "matched_control_medians_generated_tokens_per_second": [
+      94.367,
+      93.769
+    ],
+    "fastest_sample_generated_tokens_per_second": 139.017,
+    "retrieval_passed_at_prompt_tokens": [
+      130891,
+      249885
+    ],
+    "generated_tokens_per_second_at_longest_prompt": 40.2141,
+    "prefill_seconds_at_longest_prompt": 264.22
+  },
+  "engine_commit": "9b2d8001a3c9a1451e5de7cc480833801b8f4b82"
+}

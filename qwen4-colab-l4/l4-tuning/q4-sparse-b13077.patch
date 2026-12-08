@@ -1,0 +1,178 @@
+diff --git a/ggml/src/ggml-cuda/convert.cu b/ggml/src/ggml-cuda/convert.cu
+index 4d8bb79..f1085d4 100644
+--- a/ggml/src/ggml-cuda/convert.cu
++++ b/ggml/src/ggml-cuda/convert.cu
+@@ -2,9 +2,12 @@
+ #include "dequantize.cuh"
+ 
+ #include <cstdint>
++#include <cstdlib>
+ 
+ #define CUDA_Q8_0_NE_ALIGN 2048
+ 
++static constexpr int CUDA_Q4_0_BLOCKS_PER_WARP = 8;
++
+ template <int qk, int qr, dequantize_kernel_t dequantize_kernel, typename dst_t>
+ static __global__ void dequantize_block(const void * __restrict__ vx, dst_t * __restrict__ y,
+         const int64_t ne00, const int64_t ne01,
+@@ -91,22 +94,17 @@ static __global__ void dequantize_block_q8_0_f16(const void * __restrict__ vx, h
+ }
+ 
+ template<typename dst_t>
+-static __global__ void dequantize_block_q4_0(const void * __restrict__ vx, dst_t * __restrict__ yy, int nb32) {
+-
+-    const int64_t i = blockIdx.x;
+-
+-    // assume 32 threads
+-    const int64_t tid = threadIdx.x;
+-    const int64_t il  = tid/8;
+-    const int64_t ir  = tid%8;
+-    const int64_t ib = 8*i + ir;
++static __device__ __forceinline__ void dequantize_q4_0_warp(
++        const block_q4_0 * x, dst_t * y, const int64_t nb32, const int64_t tile) {
++    const int il = threadIdx.x / CUDA_Q4_0_BLOCKS_PER_WARP;
++    const int64_t ib = CUDA_Q4_0_BLOCKS_PER_WARP*tile + threadIdx.x % CUDA_Q4_0_BLOCKS_PER_WARP;
+     if (ib >= nb32) {
+         return;
+     }
+ 
+-    dst_t * y = yy + 256*i + 32*ir + 4*il;
++    y += QK4_0*ib + 4*il;
++    x += ib;
+ 
+-    const block_q4_0 * x = (const block_q4_0 *)vx + ib;
+     const float d = __half2float(x->d);
+     const float dm = -8*d;
+ 
+@@ -118,6 +116,38 @@ static __global__ void dequantize_block_q4_0(const void * __restrict__ vx, dst_t
+     }
+ }
+ 
++template<typename dst_t>
++static __global__ void dequantize_block_q4_0(const void * __restrict__ vx, dst_t * __restrict__ y, int nb32) {
++    dequantize_q4_0_warp((const block_q4_0 *) vx, y, nb32, blockIdx.x);
++}
++
++#if !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)
++static __global__ void dequantize_block_q4_0_f16_rows(const block_q4_0 * __restrict__ x, half * __restrict__ y,
++        const int64_t ne00, const int64_t ne01, const int32_t * __restrict__ rows, const int64_t n_rows,
++        unsigned int * __restrict__ seen) {
++    // One warp per list entry, plus row 0 for attention padding.
++    const int64_t nb32 = ne00 / QK4_0;
++    const int64_t step = int64_t(gridDim.x)*blockDim.y;
++    for (int64_t i = int64_t(blockIdx.x)*blockDim.y + threadIdx.y; i <= n_rows; i += step) {
++        const int64_t row = i == n_rows ? 0 : rows[i];
++        if (row < 0 || row >= ne01) {
++            continue;
++        }
++
++        // Row lists can overlap, so elect one writer per output row.
++        const unsigned int bit = 1u << (row % 32);
++        const bool first = threadIdx.x == 0 && !(atomicOr(seen + row / 32, bit) & bit);
++        if (!__any_sync(0xffffffffu, first)) {
++            continue;
++        }
++
++        for (int64_t tile = 0; tile*CUDA_Q4_0_BLOCKS_PER_WARP < nb32; ++tile) {
++            dequantize_q4_0_warp(x + row*nb32, y + row*ne00, nb32, tile);
++        }
++    }
++}
++#endif
++
+ template<typename dst_t>
+ static __global__ void dequantize_block_q4_1(const void * __restrict__ vx, dst_t * __restrict__ yy, int nb32) {
+ 
+@@ -286,7 +316,7 @@ static void dequantize_block_q8_0_f16_cuda(const void * __restrict__ vx, half *
+ 
+ // for ne01 contiguous rows of ne00 elements, converts only the rows in rows[0..n_rows) and row 0
+ static void dequantize_block_q8_0_f16_rows_cuda(const void * vx, half * y, const int64_t ne00, const int64_t ne01,
+-        const int32_t * rows, const int64_t n_rows, cudaStream_t stream) {
++        const int32_t * rows, const int64_t n_rows, ggml_cuda_pool &, cudaStream_t stream) {
+     const int64_t nparts     = (ne00 + CUDA_Q8_0_NE_ALIGN - 1) / CUDA_Q8_0_NE_ALIGN;
+     const int64_t nparts_all = (ne00*ne01 + CUDA_Q8_0_NE_ALIGN - 1) / CUDA_Q8_0_NE_ALIGN;
+     // convert all of the data if that needs fewer blocks (not elements), so this never launches more blocks than the full conversion
+@@ -324,6 +354,32 @@ static void dequantize_row_q4_0_cuda(const void * vx, dst_t * y, const int64_t k
+     dequantize_block_q4_0<<<nb, 32, 0, stream>>>(vx, y, nb32);
+ }
+ 
++#if !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)
++static void dequantize_block_q4_0_f16_rows_cuda(const void * vx, half * y, const int64_t ne00, const int64_t ne01,
++        const int32_t * rows, const int64_t n_rows, ggml_cuda_pool & pool, cudaStream_t stream) {
++    GGML_ASSERT(ne00 > 0 && ne00 % QK4_0 == 0 && ne01 > 0 && n_rows >= 0);
++    const int64_t nb32 = ne00 / QK4_0;
++    const int64_t nb32_all = nb32*ne01;
++    const int64_t warps_per_row = (nb32 + CUDA_Q4_0_BLOCKS_PER_WARP - 1) / CUDA_Q4_0_BLOCKS_PER_WARP;
++    const int64_t warps_all = (nb32_all + CUDA_Q4_0_BLOCKS_PER_WARP - 1) / CUDA_Q4_0_BLOCKS_PER_WARP;
++    // Use the full converter when it needs no more warps and can index all Q4 blocks.
++    if (nb32_all <= INT32_MAX && n_rows >= (warps_all - 1) / warps_per_row) {
++        dequantize_row_q4_0_cuda(vx, y, ne00*ne01, stream);
++        return;
++    }
++
++    const size_t n_words = (ne01 - 1) / 32 + 1;
++    ggml_cuda_pool_alloc<unsigned int> seen(pool, n_words);
++    CUDA_CHECK(cudaMemsetAsync(seen.ptr, 0, n_words*sizeof(unsigned int), stream));
++
++    constexpr int warps_per_block = 4;
++    const int num_blocks = (int) std::min<int64_t>(n_rows / warps_per_block + 1, INT32_MAX);
++    const dim3 block_dim(WARP_SIZE, warps_per_block, 1);
++    dequantize_block_q4_0_f16_rows<<<num_blocks, block_dim, 0, stream>>>(
++        (const block_q4_0 *) vx, y, ne00, ne01, rows, n_rows, seen.ptr);
++}
++#endif
++
+ template<typename dst_t>
+ static void dequantize_row_q4_1_cuda(const void * vx, dst_t * y, const int64_t k, cudaStream_t stream) {
+     const int nb32 = k / 32;
+@@ -704,6 +760,15 @@ to_fp32_cuda_t ggml_get_to_fp32_cuda(ggml_type type) {
+ }
+ 
+ to_fp16_rows_cuda_t ggml_get_to_fp16_rows_cuda(ggml_type type) {
++#if !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)
++    if (type == GGML_TYPE_Q4_0) {
++        static const bool enabled = [] {
++            const char * env = std::getenv("GGML_CUDA_FA_Q4_0_SPARSE");
++            return env && env[0] == '1' && env[1] == '\0';
++        }();
++        return enabled ? dequantize_block_q4_0_f16_rows_cuda : nullptr;
++    }
++#endif
+     if (type == GGML_TYPE_Q8_0 && fp16_available(ggml_cuda_info().devices[ggml_cuda_get_device()].cc)) {
+         return dequantize_block_q8_0_f16_rows_cuda;
+     }
+diff --git a/ggml/src/ggml-cuda/convert.cuh b/ggml/src/ggml-cuda/convert.cuh
+index 53bdb86..b8fb2eb 100644
+--- a/ggml/src/ggml-cuda/convert.cuh
++++ b/ggml/src/ggml-cuda/convert.cuh
+@@ -33,7 +33,7 @@ to_bf16_nc_cuda_t ggml_get_to_bf16_nc_cuda(ggml_type type);
+ 
+ // for ne01 contiguous rows of ne00 elements, converts only the rows in rows[0..n_rows) and row 0, negative entries are skipped
+ typedef void (*to_fp16_rows_cuda_t)(const void * x, half * y,
+-    int64_t ne00, int64_t ne01, const int32_t * rows, int64_t n_rows, cudaStream_t stream);
++    int64_t ne00, int64_t ne01, const int32_t * rows, int64_t n_rows, ggml_cuda_pool & pool, cudaStream_t stream);
+ 
+ to_fp16_rows_cuda_t ggml_get_to_fp16_rows_cuda(ggml_type type);
+ 
+diff --git a/ggml/src/ggml-cuda/fattn-common.cuh b/ggml/src/ggml-cuda/fattn-common.cuh
+index 98b7308..f6dbb5f 100644
+--- a/ggml/src/ggml-cuda/fattn-common.cuh
++++ b/ggml/src/ggml-cuda/fattn-common.cuh
+@@ -1396,7 +1396,7 @@ void launch_fattn(
+             const to_fp16_rows_cuda_t to_fp16_rows = rows && (kv_rows || K->ne[3] == 1) && nb12*bs == K->ne[0]*ts && nb11 == K->ne[2]*nb12 ?
+                 ggml_get_to_fp16_rows_cuda(K->type) : nullptr;
+             if (to_fp16_rows) {
+-                to_fp16_rows(K_data, K_f16, K->ne[0]*K->ne[2], K->ne[1], rows, n_rows, main_stream);
++                to_fp16_rows(K_data, K_f16, K->ne[0]*K->ne[2], K->ne[1], rows, n_rows, pool, main_stream);
+             } else {
+                 to_fp16_cuda_t to_fp16 = ggml_get_to_fp16_cuda(K->type);
+                 to_fp16(K_data, K_f16, ggml_nelements(K), main_stream);
+@@ -1436,7 +1436,7 @@ void launch_fattn(
+                 const to_fp16_rows_cuda_t to_fp16_rows = rows && (kv_rows || V->ne[3] == 1) && nb22*bs == V->ne[0]*ts && nb21 == V->ne[2]*nb22 ?
+                     ggml_get_to_fp16_rows_cuda(V->type) : nullptr;
+                 if (to_fp16_rows) {
+-                    to_fp16_rows(V_data, V_f16, V->ne[0]*V->ne[2], V->ne[1], rows, n_rows, main_stream);
++                    to_fp16_rows(V_data, V_f16, V->ne[0]*V->ne[2], V->ne[1], rows, n_rows, pool, main_stream);
+                 } else {
+                     to_fp16_cuda_t to_fp16 = ggml_get_to_fp16_cuda(V->type);
+                     to_fp16(V_data, V_f16, ggml_nelements(V), main_stream);

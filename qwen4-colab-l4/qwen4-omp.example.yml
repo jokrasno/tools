@@ -1,0 +1,11 @@
+providers:
+  qwen-colab:
+    baseUrl: http://127.0.0.1:18101/v1
+    api: openai-completions
+    auth: none
+    models:
+      - id: qwen4-35b-a3b-abliterated
+        name: Qwen4-35B-A3B Abliterated (Colab)
+        input: [text]
+        contextWindow: 262144
+        maxTokens: 8192
