@@ -2,31 +2,13 @@
 
 Run Qwen4 on an NVIDIA L4 in your own Google Colab account and use it from Oh My Pi (OMP), T3 Code, or an OpenAI-compatible client on Windows. The launcher connects through your authenticated Colab notebook and serves the API on your computer at `http://127.0.0.1:18101/v1`. The ZIP contains the launcher, a CUDA patch, and the OMP profile template.
 
+## Stock vs. tuned llama.cpp
+
+![Qwen4 decode speed on one Colab L4. At 5K input: 56 tok/s stock, 100 tuned. At 250K: 40 tok/s stock, 74 tuned.](l4-tuning/l4-speed-comparison.png)
+
+The short test compares the original stock setup with the full tuned profile. The long test uses the same cache and drafting settings on both engines. Rates measure generation after the prompt is processed. [Benchmark details](l4-tuning/best-config.json)
+
 **[Download the Windows ZIP](https://github.com/jokrasno/tools/releases/download/qwen4-colab-l4-v1.0.0/qwen4-colab-l4.zip)** · [Release and checksums](https://github.com/jokrasno/tools/releases/tag/qwen4-colab-l4-v1.0.0)
-
-## Live OMP agent benchmark
-
-**67.6 generated tokens/sec** averaged across three model calls from one OMP job. The L4 generated **8,424 tokens in 124.60 seconds of decoding**, and evaluated **57,867 prompt tokens in 86.35 seconds**. The observed server window was about **3 min 35 sec**, or **39.1 generated tokens/sec** including prompt processing and gaps between calls. Including just model prefill and decoding, the rate was **39.9 tokens/sec**. The final slot had **58,728 tokens** in context.
-
-| Call | Prompt tokens processed | Prefill seconds | Prefill tok/s | Generated tokens | Decode seconds | Decode tok/s | Draft tokens accepted |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50,213 | 78.83 | 636.9 | 7,558 | 111.62 | 67.7 | 5,471 of 10,430 |
-| 2 | 7,615 | 7.30 | 1,043.4 | 120 | 1.76 | 67.6 | 89 of 155 |
-| 3 | 39 | 0.22 | 176.1 | 746 | 11.22 | 66.4 | 538 of 1,035 |
-
-Overall prompt processing averaged **670.1 tok/s**. The drafter accepted **6,098 of 11,620 proposals (52.5%)**. Decode TPS divides the generated token intervals by decode time, matching llama.cpp's reported rate. The measurement uses timing and token counts only. [Timing data](https://github.com/jokrasno/tools/blob/main/qwen4-colab-l4/l4-tuning/agent-job-benchmark.json)
-
-## Base llama.cpp comparison
-
-| Fixed test | Base or stock llama.cpp | Patched L4 profile |
-| --- | ---: | ---: |
-| ~5K input, median of six prompts per run | 49.0 to 55.9 tok/s, stock b13065 with Q8 cache and drafting off | 99.6 to 100.1 tok/s with the full tuned profile |
-| ~5K input, same b13077 engine and settings | 98.4 to 100.3 tok/s, patch off | 99.6 to 100.1 tok/s, patch on |
-| 64,892 input tokens, 25-token retrieval reply | 104.4 to 109.0 tok/s, patch off | 123.9 to 124.5 tok/s, patch on |
-| 130,891 input tokens, 25-token retrieval reply | 69.9 tok/s, earlier tuned stock b13065 | 113.7 tok/s |
-| 249,885 input tokens, 29-token retrieval reply | 40.2 tok/s, earlier tuned stock b13065 | 74.3 tok/s |
-
-The 65K test isolates the patch using the same b13077 binary, model, and settings. The repeat was **14% faster** than the faster patch-off run. Prompt processing on those four runs ranged from 1,159 to 1,172 tok/s. The two largest retrieval tests used the same prompts across engine versions. Patched prefill took 121.5 seconds at 131K and 263.6 seconds near 250K, and both tests recovered all three codes. The stock comparisons used fixed test prompts. The live OMP job was measured once on the patched setup.
 
 ## Quick start
 
