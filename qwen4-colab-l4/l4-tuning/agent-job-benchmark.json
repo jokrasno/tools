@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-08",
+  "workload": "One observed OMP job on a Colab L4, measured from server timing and token counters",
+  "model": "Qwen4-35B-A3B Abliterated UD-Q3_K_XL",
+  "engine": "llama.cpp b13077 with the Q4 sparse CUDA patch, 262144 context, MTP depth 5, GPU sampling",
+  "calls": [
+    {
+      "call": 1,
+      "prompt_tokens_evaluated": 50213,
+      "prefill_ms": 78834.88,
+      "prefill_tps": 636.94,
+      "generated_tokens": 7558,
+      "decode_ms": 111618.16,
+      "decode_tps": 67.7,
+      "draft_accepted": 5471,
+      "draft_proposed": 10430
+    },
+    {
+      "call": 2,
+      "prompt_tokens_evaluated": 7615,
+      "prefill_ms": 7298.01,
+      "prefill_tps": 1043.44,
+      "generated_tokens": 120,
+      "decode_ms": 1760.24,
+      "decode_tps": 67.6,
+      "draft_accepted": 89,
+      "draft_proposed": 155
+    },
+    {
+      "call": 3,
+      "prompt_tokens_evaluated": 39,
+      "prefill_ms": 221.47,
+      "prefill_tps": 176.09,
+      "generated_tokens": 746,
+      "decode_ms": 11218.87,
+      "decode_tps": 66.41,
+      "draft_accepted": 538,
+      "draft_proposed": 1035
+    }
+  ],
+  "totals": {
+    "prompt_tokens_evaluated": 57867,
+    "prefill_ms": 86354.36,
+    "prefill_tps": 670.11,
+    "generated_tokens": 8424,
+    "decode_ms": 124597.27,
+    "decode_tps": 67.59,
+    "draft_accepted": 6098,
+    "draft_proposed": 11620,
+    "draft_acceptance_percent": 52.48,
+    "prefill_plus_decode_seconds": 210.95,
+    "output_tps_in_model_time": 39.93,
+    "server_job_window_seconds_approx": 215.2,
+    "output_tps_in_server_job_window_approx": 39.14,
+    "final_slot_tokens": 58728
+  },
+  "method": {
+    "decode_tps": "Sum of generated token intervals (generated tokens minus one per completed call), divided by total decode time, matching the server convention.",
+    "evaluated_prompt_tokens": "Prompt tokens evaluated in each call, excluding cached tokens handled before that call.",
+    "server_job_window": "Approximate span from first prompt processing to final model completion, including between-call gaps observed by the server."
+  }
+}
