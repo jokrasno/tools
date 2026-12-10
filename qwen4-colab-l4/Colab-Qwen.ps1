@@ -17,5 +17,5 @@ if ($CpuSampling) {
 if ($StockCuda) {
     $launcherArgs += '--no-sparse-q4'
 }
-& uv run --no-project --python 3.13 --with 'google-colab-cli==0.8.0' python -B (Join-Path $PSScriptRoot 'qwen4-windows.py') @launcherArgs
+& uv run --no-project --python 3.13 --with 'google-colab-cli==0.8.1' python -B (Join-Path $PSScriptRoot 'qwen4-windows.py') @launcherArgs
 exit $LASTEXITCODE

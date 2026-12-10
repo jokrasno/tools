@@ -4,10 +4,12 @@ import argparse
 from base64 import b64encode
 import json
 import msvcrt
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 from colab_cli.common import State
 from colab_cli.runtime import ColabRuntime
@@ -24,6 +26,7 @@ STOP = STATE / 'stop-qwen4'
 SESSION = 'qwen4'
 LOCAL_PORT = 18101
 REMOTE_PORT = 8091
+SSH_KEY = Path(os.environ.get('QWEN4_COLAB_SSH_KEY') or HOME / '.ssh' / 'id_ed25519_colab_glm53').expanduser()
 BEST_PROFILE = ROOT / 'l4-tuning' / 'best-config.json'
 BASELINE = {
     'context': 262144, 'key_cache': 'q8_0', 'value_cache': 'q8_0',
@@ -114,12 +117,49 @@ print('Qwen startup requested. Progress: /content/qwen4-l4/server.log')
 
 def start_relay():
     STOP.unlink(missing_ok=True)
+    uv = shutil.which('uv')
+    if not uv:
+        raise SystemExit('uv is required to start the Qwen4 relay.')
     with (ROOT / 'qwen4-relay.log').open('ab') as log:
         subprocess.Popen(
-            [sys.executable, '-u', __file__, 'Relay'], cwd=ROOT, stdin=subprocess.DEVNULL,
+            [uv, 'run', '--no-project', '--python', '3.13', '--with', 'google-colab-cli==0.8.1',
+             'python', '-B', '-u', __file__, 'Relay'], cwd=ROOT, stdin=subprocess.DEVNULL,
             stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
         )
     print(f'OMP endpoint: http://127.0.0.1:{LOCAL_PORT}/v1')
+
+
+def try_ssh_relay():
+    ssh = shutil.which('ssh')
+    uvx = shutil.which('uvx')
+    if not (ssh and uvx and SSH_KEY.is_file()):
+        return
+    state = State()
+    state.config_path = str(CONFIG)
+    session = state.get_session(SESSION, ignore_missing_session=True)
+    if not session:
+        return
+    proxy = subprocess.list2cmdline([
+        uvx, '--from', 'google-colab-cli==0.8.1', 'colab', '--config', str(CONFIG),
+        'ssh', '--proxy-mode', '-s', SESSION, '-i', str(SSH_KEY), '--colab-internal-mode', 'cmd',
+    ])
+    argv = [
+        ssh, '-N', '-L', f'127.0.0.1:{LOCAL_PORT}:127.0.0.1:{REMOTE_PORT}', '-i', str(SSH_KEY),
+        '-o', f'ProxyCommand={proxy}', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+        '-o', 'StrictHostKeyChecking=accept-new', '-o', f'HostKeyAlias={session.endpoint}',
+        '-o', f'UserKnownHostsFile={(STATE / "qwen4-known-hosts").as_posix()}', '-o', 'ConnectTimeout=30',
+        '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3',
+        'root@colab-runtime',
+    ]
+    print('Opening the local Qwen4 SSH tunnel.', flush=True)
+    try:
+        with subprocess.Popen(argv, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW) as tunnel:
+            while tunnel.poll() is None and not STOP.exists():
+                time.sleep(0.5)
+            if tunnel.poll() is None:
+                tunnel.terminate()
+    except OSError as error:
+        print(f'Qwen4 SSH tunnel failed: {type(error).__name__}', flush=True)
 
 
 def run_relay():
@@ -128,6 +168,9 @@ def run_relay():
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
+            return
+        try_ssh_relay()
+        if STOP.exists():
             return
         serve_kernel_http(
             CONFIG, SESSION, STOP, local_port=LOCAL_PORT, remote_port=REMOTE_PORT,

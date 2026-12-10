@@ -2,13 +2,15 @@
 
 Run Qwen4 on an NVIDIA L4 in your own Google Colab account and use it from Oh My Pi (OMP), T3 Code, or an OpenAI-compatible client on Windows. The launcher connects through your authenticated Colab notebook and serves the API on your computer at `http://127.0.0.1:18101/v1`. The ZIP contains the launcher, a CUDA patch, and the OMP profile template.
 
+The launcher uses `UD-Q3_K_XL` weights. [Download the abliterated GGUF from SC117 on Hugging Face](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/tree/adc42b50ad912f36717a5c8836bd1922a18caac7/UD-Q3_K_XL).
+
 ## Stock vs. tuned llama.cpp
 
-![Qwen4 decode speed on one Colab L4. At 5K input: 56 tok/s stock, 100 tuned. At 250K: 40 tok/s stock, 74 tuned.](l4-tuning/l4-speed-comparison.png)
+![Output tokens per second on a Colab L4. Unsloth goes from 54.6 stock to 106.5 tuned, and abliterated goes from 55.2 to 114.0.](l4-tuning/l4-speed-comparison.png)
 
-The short test compares the original stock setup with the full tuned profile. The long test uses the same cache and drafting settings on both engines. Rates measure generation after the prompt is processed. [Benchmark details](l4-tuning/best-config.json)
+Three verified coding runs per model and configuration on the same L4. Decode speed is total generated tokens divided by time spent generating. [Benchmark data and long-context results](l4-tuning/matched-l4-results.md)
 
-**[Download the Windows ZIP](https://github.com/jokrasno/tools/releases/download/qwen4-colab-l4-v1.0.0/qwen4-colab-l4.zip)** · [Release and checksums](https://github.com/jokrasno/tools/releases/tag/qwen4-colab-l4-v1.0.0)
+**[Download the Windows ZIP](https://github.com/jokrasno/tools/releases/download/qwen4-colab-l4-v1.0.1/qwen4-colab-l4.zip)** · [Release and checksums](https://github.com/jokrasno/tools/releases/tag/qwen4-colab-l4-v1.0.1)
 
 ## Quick start
 
@@ -24,7 +26,7 @@ The script fetches the pinned Colab CLI with uv, creates the dedicated `qwen4-co
 
 If PowerShell reports that script execution is disabled, run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned` from the extracted folder and retry the command in that session.
 
-This setup was tested on Windows with OMP 18.0.1 and Colab CLI 0.8.0. The current Colab CLI lists Linux and macOS as its officially supported platforms. [Colab CLI platform support](https://github.com/googlecolab/google-colab-cli#readme)
+This setup was tested on Windows with OMP 18.0.1 and Colab CLI 0.8.1. The current Colab CLI lists Linux and macOS as its officially supported platforms. [Colab CLI platform support](https://github.com/googlecolab/google-colab-cli#readme)
 
 ## Use T3 Code or another client
 
@@ -33,7 +35,9 @@ Run `.\Start-Qwen.ps1 -AttachOnly` to start the relay and create the OMP profile
 - **T3 Code:** Under **Settings → Providers**, add a **Local ACP command**. Set the executable to the path printed by `(Get-Command omp).Source`, the argument to `acp`, and the provider environment variable `OMP_PROFILE` to `qwen4-colab`. Select **Qwen4-35B-A3B Abliterated (Colab)** in chat.
 - **Other clients:** Use `http://127.0.0.1:18101/v1` as the OpenAI base URL and `qwen4-35b-a3b-abliterated` as the model ID. The localhost relay uses your Colab authentication in the background. If the client requires an API key field, enter `local-only`.
 
-The tuned model uses the pinned `UD-Q3_K_XL` weights, four-bit attention cache, MTP depth five, and GPU sampling. The server and OMP use a 262,144-token context window with up to 8,192 tokens per reply. [Pinned settings](l4-tuning/best-config.json)
+The tuned chat preset uses a `Q4_0` attention cache, MTP depth five, and GPU sampling. The server and OMP use a 262,144-token context window with up to 8,192 tokens per reply. [Pinned launch settings](l4-tuning/best-config.json)
+
+The launcher can use Windows OpenSSH if you set `QWEN4_COLAB_SSH_KEY` to the path of your SSH private key before starting it. Without an SSH key, the authenticated Colab notebook relay still serves the same local URL.
 
 ## Stop, reconnect, or troubleshoot
 
@@ -47,9 +51,9 @@ The tuned model uses the pinned `UD-Q3_K_XL` weights, four-bit attention cache, 
 If setup finds zero L4s, confirm the notebook is **Connected** and sign in to the CLI with the same Google account.
 
 ```powershell
-uv run --no-project --python 3.13 --with google-colab-cli==0.8.0 colab --auth oauth2 sessions
+uv run --no-project --python 3.13 --with google-colab-cli==0.8.1 colab --auth oauth2 sessions
 ```
 
 To follow startup, run `!tail -n 30 /content/qwen4-l4/server.log` in a Colab cell. Keep the Colab notebook open while using the model. If the runtime expires, connect a new L4 and rerun `.\Start-Qwen.ps1`.
 
-The CUDA patch builds on [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/9b2d8001a3c9a1451e5de7cc480833801b8f4b82) ([MIT notice](LICENSE-llama.cpp)). Colab downloads the pinned weights from [SC117 on Hugging Face](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF). This project grew out of the [upstream Colab GLM toolkit](https://github.com/alesha-pro/tools/tree/main/colab-g4-glm53).
+The CUDA patch builds on [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/9b2d8001a3c9a1451e5de7cc480833801b8f4b82) ([MIT notice](LICENSE-llama.cpp)). This project grew out of the [upstream Colab GLM toolkit](https://github.com/alesha-pro/tools/tree/main/colab-g4-glm53).
